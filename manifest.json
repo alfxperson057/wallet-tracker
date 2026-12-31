@@ -7,6 +7,10 @@
   "background_color": "#0e0f14",
   "theme_color": "#ffffff",
   "icons": [
-    { "src": "image/Logo%20pencatat%20wallet.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "image/logo%20wallet%20tracker.jpeg",
+      "sizes": "1254x1254",
+      "type": "image/jpeg"
+    }
   ]
 }
