@@ -15,10 +15,12 @@ function gate(msg=''){
  loaded=false;pin='';close();
  const g=$('#gate');g.hidden=false;
  g.innerHTML=`<form class="gatebox" autocomplete="off"><img src="img/icon-192.png" alt="" width="96" height="96"><h1>Wallet Tracking</h1>
- <label for="pin">Masukkan PIN</label><input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off">
+ <label for="pin">Masukkan PIN</label><div style="position:relative;width:100%"><input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" style="padding:12px 48px"><button type="button" id="pineye" aria-label="Tampilkan PIN" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);padding:8px;color:#959bab">${ico('visibility_off')}</button></div>
  <button class="main" type="submit">Buka</button><p id="gatemsg" role="status">${msg}</p></form>`;
  if(!urlOk()){$('#gatemsg').textContent='Alamat Apps Script belum diisi. Buka file js/config.js.';return}
- const i=$('#pin');i.focus();
+ const i=$('#pin'),eye=$('#pineye');i.focus();
+ /* ikon mata: tampilkan / sembunyikan PIN */
+ eye.onclick=()=>{const lihat=i.type==='password';i.type=lihat?'text':'password';eye.innerHTML=ico(lihat?'visibility':'visibility_off');eye.setAttribute('aria-label',lihat?'Sembunyikan PIN':'Tampilkan PIN');i.focus()};
  i.oninput=()=>{i.value=i.value.replace(/\D/g,'');if(i.value.length===6)open_(i.value)};
  g.querySelector('form').onsubmit=e=>{e.preventDefault();open_(i.value)}}
 let opening=false;
