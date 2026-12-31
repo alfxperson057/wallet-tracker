@@ -1,11 +1,11 @@
-const CACHE='wallet-v1';
+const CACHE = 'wallet-v2';
 const FILES=['./','index.html','style.css','manifest.json','js/config.js','js/bahasa.js','js/home.js',
   'js/laporan.js','js/anggaran.js','js/pengaturan.js','js/script.js'];
 
 self.addEventListener('install',e=>
   e.waitUntil(caches.open(CACHE).then(async c=>{
     await c.addAll(FILES);
-    await c.add('image/Logo%20wallet%20tracker.jpeg').catch(()=>{});
+   await c.add('image/logo%20wallet%20tracker.jpeg').catch(() => {});
   })));
 
 self.addEventListener('fetch',e=>{
