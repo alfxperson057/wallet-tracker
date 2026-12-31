@@ -351,9 +351,14 @@ V.debts=debts;
 
 /* Sambungan ke Google Sheets (pasangan Kode.gs) */
 /* ---------- Google Sheets (lembar DATA BASE, mulai C3) ---------- */
-const SENT='catatkeuangan.sheet';
-let gsTimer,gsBusy=false,gsAgain=false,gsState='';
-const gsUrlOk=u_=>/^https:\/\/script\.google\.com\/[^\s]+\/exec$/.test(u_||'');
+/* ---------- Google Sheets ---------- */
+const GS_URL = 'https://script.google.com/macros/s/AKfycbwwcl_4tsb7KEteK_zc5DltdgM-4uPWzlFezuREbJ2h8An0tvwyNcD41_QUwJBg07RE/exec';
+const SENT = 'catatkeuangan.sheet';
+
+let gsTimer, gsBusy = false, gsAgain = false, gsState = '';
+
+const gsEmpty = () =>
+  ![S.tx, S.debt, S.save, S.bill, S.bud].some(x => x.length);
 const gsEmpty=()=>![S.tx,S.debt,S.save,S.bill,S.bud].some(x=>x.length);
 function gsTables(){const kind={in:'pemasukan',out:'pengeluaran',trf:'transfer'},an=id=>id?acc(id).n:'';
  return[
@@ -365,9 +370,80 @@ function gsTables(){const kind={in:'pemasukan',out:'pengeluaran',trf:'transfer'}
   [['Tagihan','Tanggal Tagihan','Nominal','Status'],S.bill.flatMap(b=>b.items.map(i=>[b.n,i.date,i.amt,i.paid?'Lunas':'Belum Dibayar']))]
  ].map(([headers,rows])=>({headers,rows}))}
 function gsSay(m){gsState=m;const el=$('#gsstate');if(el){el.textContent=m;translate(el.parentNode)}}
-async function gsSend(force){
- const url=S.set.gsUrl;if(!gsUrlOk(url)||window.claude)return;
- if(gsBusy){gsAgain=true;return}
+
+async function gsSend(force) {
+  if (!GS_URL || window.claude) return;
+
+  if (gsBusy) {
+    gsAgain = true;
+    return;
+  }
+
+  /* Jangan menimpa spreadsheet jika aplikasi masih kosong */
+  if (gsEmpty()) {
+    let p = '';
+
+    try {
+      p = localStorage.getItem(SENT) || '';
+    } catch (e) {}
+
+    if (!p.startsWith(GS_URL + '|')) {
+      if (force) gsSay('Belum ada data untuk dikirim');
+      return;
+    }
+  }
+
+  const data = JSON.stringify(gsTables());
+  const mark = GS_URL + '|' + data;
+
+  let last = '';
+
+  try {
+    last = localStorage.getItem(SENT) || '';
+  } catch (e) {}
+
+  if (!force && mark === last) return;
+
+  gsBusy = true;
+  gsSay('Mengirim...');
+
+  try {
+    const r = await fetch(GS_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8'
+      },
+      body: JSON.stringify({
+        tables: JSON.parse(data)
+      })
+    });
+
+    const j = await r.json();
+
+    if (!j.ok) {
+      gsSay('Spreadsheet menolak data');
+    } else {
+      try {
+        localStorage.setItem(SENT, mark);
+      } catch (e) {}
+
+      gsSay('Terkirim ke DATA BASE');
+
+      if (force) toast('Terkirim ke DATA BASE');
+    }
+
+  } catch (e) {
+    gsSay('Belum terkirim. Cek internet dan alamat skrip.');
+  }
+
+  gsBusy = false;
+
+  if (gsAgain) {
+    gsAgain = false;
+    gsSend();
+  }
+}
+
 
 
 
@@ -387,12 +463,51 @@ async function gsSend(force){
  gsBusy=false;if(gsAgain){gsAgain=false;gsSend()}}
 const gsLater=()=>{clearTimeout(gsTimer);gsTimer=setTimeout(gsSend,1500)};
 addEventListener('online',gsLater);
-function gsSheet(){F.gu=S.set.gsUrl||'';F.gk=S.set.gsKey||'';sheet(()=>title('Google Sheets')+(window.claude?`<div class="note">${ico('info','#ffb74d')}<span class="sp">Sambungan ini hanya jalan di versi file ZIP.</span></div>`:'')+`<p class="mut" style="margin-bottom:10px">Data dikirim ke lembar DATA BASE mulai sel C3. Isi lembar dari C3 ke kanan dan ke bawah akan ditimpa.</p>`+group(inp('gu','Alamat skrip (URL /exec)','upload','url','https://script.google.com/...'),inp('gk','Kode rahasia','edit','text'))+`<p class="mut" style="margin:6px 4px"><span id="gsstate">${esc(gsState)}</span></p><button class="main" data-a="gsSave">✓ Simpan & kirim sekarang</button>`+(S.set.gsUrl?`<button class="main" data-a="gsOff" style="background:var(--card2)">Putuskan sambungan</button>`:''))}
-Object.assign(H,{gsSheet,
- gsSave:()=>{const u_=(F.gu||'').trim(),k=(F.gk||'').trim();if(!need(gsUrlOk(u_),'Alamat harus dari script.google.com dan berakhiran /exec')||!need(k,'Isi kode rahasia'))return;S.set.gsUrl=u_;S.set.gsKey=k;persist();render();gsSend(true)},
- gsOff:()=>{delete S.set.gsUrl;delete S.set.gsKey;gsState='';persist();close();render()}});
-const more0=V.more;
-V.more=()=>more0().replace('<h3>Manajemen data</h3>',()=>`<h3>Database</h3><div class="list">${link('gsSheet','','upload','Google Sheets',S.set.gsUrl?'Tersambung · lembar DATA BASE':'Kirim data ke spreadsheet')}</div><h3>Manajemen data</h3>`);
+
+function gsSheet() {
+  sheet(() =>
+    title('Google Sheets') +
+    `<p class="mut" style="margin-bottom:10px">
+      Data dikirim otomatis ke lembar DATA BASE mulai sel C3.
+    </p>
+    <p class="mut" style="margin:6px 4px">
+      <span id="gsstate">${esc(gsState)}</span>
+    </p>
+    <button class="main" data-a="gsSendNow">
+      ✓ Kirim data sekarang
+    </button>`
+  );
+}
+
+Object.assign(H, {
+  gsSheet,
+
+  gsSendNow: () => {
+    gsSend(true);
+  }
+});
+
+const more0 = V.more;
+
+V.more = () =>
+  more0().replace(
+    '<h3>Manajemen data</h3>',
+    () => `
+      <h3>Database</h3>
+      <div class="list">
+        ${link(
+          'gsSheet',
+          '',
+          'upload',
+          'Google Sheets',
+          'Sinkronisasi data ke spreadsheet'
+        )}
+      </div>
+      <h3>Manajemen data</h3>
+    `
+  );
+
+
 /* setiap perubahan data dijadwalkan untuk dikirim */
 const save0=persist;
 persist=()=>{save0();gsLater()};
