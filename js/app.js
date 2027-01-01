@@ -560,13 +560,13 @@ function carryFor(y){return S.acc.map(a=>({carry:true,date:y+'-01-01',time:'00:0
 const carryYears=()=>{const r=[];for(let y=firstYear()+1;y<=+today().slice(0,4);y++)r.push(y);return r};
 function carryRows(){const[a,b]=range();return carryYears().flatMap(carryFor).filter(x=>x.date>=a&&x.date<=b&&(A==='all'||x.acc===A))}
 const carryItem=t=>`<div class="item tx">${box('repeat','#90caf9')}<span class="sp"><b class="el">${esc(t.cat)}</b><div class="mut el">${u(acc(t.acc).n)} • Saldo awal tahun</div></span><b class="nw">${rp(t.amt)}</b></div>`;
-const TXHEAD=['Tanggal','Waktu','Jenis','Akun','Akun Tujuan','Kategori','Jumlah','Biaya','Deskripsi'];
+const TXHEAD=['Tanggal','Waktu','Jenis','Akun','Akun Tujuan','Kategori','Jumlah','Biaya','Deskripsi','ID'];
 function buildViews(){
  const kind={in:'pemasukan',out:'pengeluaran',trf:'transfer'},an=id=>id?acc(id).n:'',all=sorted(),carry=carryYears();
  const years=[...new Set([2025,2026,2027,+today().slice(0,4),...all.map(t=>+t.date.slice(0,4))])].sort();
  const perYear=years.map(y=>({name:'DATA '+y,tables:[{headers:TXHEAD,rows:[
-  ...(carry.includes(y)?carryFor(y).map(c=>[c.date,c.time,'saldo awal',an(c.acc),'',c.cat,c.amt,0,'Saldo akhir '+(y-1)]):[]),
-  ...all.filter(t=>+t.date.slice(0,4)===y).map(t=>[t.date,t.time,kind[t.type],an(t.acc),an(t.to),t.type==='trf'?'':cat(t.cat).n,t.amt,t.fee||0,t.desc||''])]}]}));
+  ...(carry.includes(y)?carryFor(y).map(c=>[c.date,c.time,'saldo awal',an(c.acc),'',c.cat,c.amt,0,'Saldo akhir '+(y-1),'']):[]),
+  ...all.filter(t=>+t.date.slice(0,4)===y).map(t=>[t.date,t.time,kind[t.type],an(t.acc),an(t.to),t.type==='trf'?'':cat(t.cat).n,t.amt,t.fee||0,t.desc||'',t.id])]}]}));
  const t=(headers,rows)=>({headers,rows});
  const utama={name:'DATA UTAMA',tables:[
   t(['Nama Akun','Jenis Akun','Saldo Akun'],S.acc.map(a=>[a.n,TYPES.find(x=>x[0]===a.type)[1],bal(a.id)])),
@@ -577,4 +577,24 @@ function buildViews(){
   t(['Tagihan','Tanggal Tagihan','Nominal','Status'],S.bill.flatMap(b=>b.items.map(i=>[b.n,i.date,i.amt,i.paid?'Lunas':'Belum Dibayar']))),
   t(['Pengaturan','Nilai'],[['Tema',S.set.theme],['Ukuran teks',S.set.size],['Bahasa',S.set.lang],['Mata uang',S.set.cur]])]};
  return[...perYear,utama]}
+/* ---------- transaksi mengikuti isi spreadsheet ---------- */
+const JENIS_TX={pemasukan:'in',pengeluaran:'out',transfer:'trf'};
+function mergeSheet(rows,lama){
+ const old=new Map(S.tx.map(t=>[t.id,t])),seen=new Set(),next=[];let changed=false;
+ const sama=(a,b)=>a.toLowerCase()===String(b).toLowerCase();
+ const accId=(n,prev)=>{if(prev&&sama(acc(prev).n,n))return prev;let a=S.acc.find(x=>sama(x.n,n));if(!a){a={id:uid(),n,type:'cash'};S.acc.push(a)}return a.id};
+ const catId=(n,prev,type)=>{n=n||'Lainnya';if(prev&&sama(cat(prev).n,n))return prev;let c=S.cat.find(x=>sama(x.n,n));if(!c){c={id:uid(),n,i:'📦',c:'#8b9cf6',t:type};S.cat.push(c)}return c.id};
+ rows.forEach(r=>{
+  let id=/^[a-z0-9]{1,30}$/i.test(r.id)&&!seen.has(r.id)?r.id:'';const o=id?old.get(id):null;if(!id)id=uid();seen.add(id);
+  const type=JENIS_TX[r.jenis],t=o?{...o}:{id,mode:'biasa'};
+  Object.assign(t,{date:r.date,time:r.time,type,amt:r.amt,desc:r.desc});
+  t.acc=accId(r.akun,o&&o.acc);
+  if(type==='trf'){t.to=accId(r.tujuan,o&&o.to);t.fee=r.fee;delete t.cat;delete t.dk}
+  else{t.cat=catId(r.kategori,o&&o.cat,type);delete t.to;delete t.fee;if(t.cat!=='Hutang Piutang')delete t.dk;else if(!t.dk)t.dk=type==='in'?'hutang':'hutang'}
+  const beda=!o||['date','time','type','amt','acc','to','cat','desc'].some(k=>(o[k]||'')!==(t[k]||''))||(o.fee||0)!==(t.fee||0);
+  if(beda){changed=true;if(o&&o.amt!==t.amt)syncTx(id,t.amt)}
+  next.push(t)});
+ /* sheet versi sebelumnya (belum ada kolom ID): pakai data aplikasi untuk tahun itu */
+ S.tx.forEach(t=>{if(seen.has(t.id))return;if(lama.includes(+t.date.slice(0,4))){next.push(t);changed=true;return}changed=true;syncTx(t.id,null)});
+ S.tx=next;return changed}
 
